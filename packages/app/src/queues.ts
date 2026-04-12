@@ -13,6 +13,8 @@ export const QUEUE_SCHEDULE_TASK = "schedule-task";
 export const QUEUE_SCHEDULE_EXAM = "schedule-exam";
 export const QUEUE_INGEST_EMAIL = "ingest-email";
 export const QUEUE_RENEW_GRAPH_SUBSCRIPTION = "renew-graph-subscription";
+export const QUEUE_CHECK_MISSED_CHUNKS = "check-missed-chunks";
+export const QUEUE_AUTO_RESCHEDULE = "auto-reschedule";
 
 export interface IngestCourseJobData {
   courseId: string; // Supabase UUID
@@ -27,6 +29,10 @@ export interface ScheduleTaskJobData {
 export interface ScheduleExamJobData {
   assignmentId: string; // Supabase UUID
   reason: "new" | "deadline-updated";
+}
+
+export interface AutoRescheduleJobData {
+  chunkId: string; // Supabase UUID
 }
 
 export interface IngestEmailJobData {
@@ -47,6 +53,9 @@ export const POLL_CANVAS_CRON = "0 */4 * * *";
 // keep the channel continuously alive. Boot-time bootstrap also enqueues a
 // one-off renewal so fresh deploys don't have to wait for the cron tick.
 export const RENEW_GRAPH_SUBSCRIPTION_CRON = "0 3 */2 * *";
+
+// Check for missed chunks every 30 minutes.
+export const CHECK_MISSED_CHUNKS_CRON = "*/30 * * * *";
 
 let connection: Redis | null = null;
 
@@ -99,6 +108,14 @@ export function getRenewGraphSubscriptionQueue(env: Env): Queue {
   return getQueue(env, QUEUE_RENEW_GRAPH_SUBSCRIPTION);
 }
 
+export function getCheckMissedChunksQueue(env: Env): Queue {
+  return getQueue(env, QUEUE_CHECK_MISSED_CHUNKS);
+}
+
+export function getAutoRescheduleQueue(env: Env): Queue<AutoRescheduleJobData> {
+  return getQueue(env, QUEUE_AUTO_RESCHEDULE) as Queue<AutoRescheduleJobData>;
+}
+
 // Optional: expose queue events for logging. Not used yet.
 export function getQueueEvents(env: Env, name: string): QueueEvents {
   return new QueueEvents(name, { connection: getRedis(env) });
@@ -148,6 +165,23 @@ export async function registerRenewGraphSubscriptionCron(env: Env): Promise<void
   );
   // Bootstrap: run once immediately so the subscription exists asap.
   await queue.add("bootstrap", {}, STANDARD_JOB_OPTS);
+}
+
+/**
+ * Ensure the check-missed-chunks repeatable cron is registered. Safe to call
+ * on every boot — BullMQ de-duplicates by key.
+ */
+export async function registerCheckMissedChunksCron(env: Env): Promise<void> {
+  const queue = getCheckMissedChunksQueue(env);
+  await queue.add(
+    "tick",
+    {},
+    {
+      repeat: { pattern: CHECK_MISSED_CHUNKS_CRON },
+      jobId: "check-missed-chunks-cron",
+      ...STANDARD_JOB_OPTS,
+    },
+  );
 }
 
 export async function closeQueues(): Promise<void> {
