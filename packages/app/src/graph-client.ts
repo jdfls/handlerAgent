@@ -30,11 +30,13 @@ interface StoredMicrosoftToken {
 }
 
 function buildMsal(env: Env): ConfidentialClientApplication {
+  // These vars are always present when this function is reached —
+  // callers are guarded by hasMicrosoftConfig().
   return new ConfidentialClientApplication({
     auth: {
-      clientId: env.MICROSOFT_CLIENT_ID,
-      clientSecret: env.MICROSOFT_CLIENT_SECRET,
-      authority: `https://login.microsoftonline.com/${env.MICROSOFT_TENANT_ID}`,
+      clientId: env.MICROSOFT_CLIENT_ID!,
+      clientSecret: env.MICROSOFT_CLIENT_SECRET!,
+      authority: `https://login.microsoftonline.com/${env.MICROSOFT_TENANT_ID!}`,
     },
   });
 }

@@ -1,5 +1,5 @@
 import type { Worker } from "bullmq";
-import { loadEnv, type Env } from "@handler/shared";
+import { loadEnv, hasMicrosoftConfig, type Env } from "@handler/shared";
 import { startServer } from "./server.js";
 import { startPollCanvasWorker } from "./jobs/poll-canvas.js";
 import { startIngestCourseWorker } from "./jobs/ingest-course.js";
@@ -66,18 +66,23 @@ async function main(): Promise<void> {
   const workers = [
     withDeadLetterAlert(startPollCanvasWorker(env), env, QUEUE_POLL_CANVAS),
     withDeadLetterAlert(startIngestCourseWorker(env), env, QUEUE_INGEST_COURSE),
-    withDeadLetterAlert(startIngestEmailWorker(env), env, QUEUE_INGEST_EMAIL),
-    withDeadLetterAlert(startRenewGraphSubscriptionWorker(env), env, QUEUE_RENEW_GRAPH_SUBSCRIPTION),
+    ...(hasMicrosoftConfig(env)
+      ? [
+          withDeadLetterAlert(startIngestEmailWorker(env), env, QUEUE_INGEST_EMAIL),
+          withDeadLetterAlert(startRenewGraphSubscriptionWorker(env), env, QUEUE_RENEW_GRAPH_SUBSCRIPTION),
+        ]
+      : []),
     withDeadLetterAlert(startScheduleTaskWorker(env), env, QUEUE_SCHEDULE_TASK),
     withDeadLetterAlert(startScheduleExamWorker(env), env, QUEUE_SCHEDULE_EXAM),
     withDeadLetterAlert(startCheckMissedChunksWorker(env), env, QUEUE_CHECK_MISSED_CHUNKS),
     withDeadLetterAlert(startAutoRescheduleWorker(env), env, QUEUE_AUTO_RESCHEDULE),
   ];
 
-  // Register repeatable crons. Both calls are idempotent — BullMQ dedupes by
-  // jobId, so boot-time registration is safe.
+  // Register repeatable crons. Calls are idempotent — BullMQ dedupes by jobId.
   await registerPollCanvasCron(env);
-  await registerRenewGraphSubscriptionCron(env);
+  if (hasMicrosoftConfig(env)) {
+    await registerRenewGraphSubscriptionCron(env);
+  }
   await registerCheckMissedChunksCron(env);
 
   const server = await startServer(env);
