@@ -14,11 +14,11 @@ const EnvSchema = z.object({
   CANVAS_API_TOKEN: z.string().min(1),
   CANVAS_API_BASE: z.string().url().default("https://q.utoronto.ca/api/v1"),
 
-  // Microsoft Graph
-  MICROSOFT_CLIENT_ID: z.string().min(1),
-  MICROSOFT_CLIENT_SECRET: z.string().min(1),
-  MICROSOFT_TENANT_ID: z.string().min(1).default("common"),
-  MICROSOFT_REDIRECT_URI: z.string().url(),
+  // Microsoft Graph (optional — omit all four to disable Outlook ingestion)
+  MICROSOFT_CLIENT_ID: z.string().min(1).optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().min(1).optional(),
+  MICROSOFT_TENANT_ID: z.string().min(1).optional(),
+  MICROSOFT_REDIRECT_URI: z.string().url().optional(),
 
   // Google
   GOOGLE_CLIENT_ID: z.string().min(1),
@@ -53,6 +53,26 @@ const EnvSchema = z.object({
 });
 
 export type Env = z.infer<typeof EnvSchema>;
+
+/**
+ * Type predicate — true when all four Microsoft Graph env vars are present.
+ * Use this to guard code paths that require Outlook integration.
+ */
+export function hasMicrosoftConfig(
+  env: Env,
+): env is Env & {
+  MICROSOFT_CLIENT_ID: string;
+  MICROSOFT_CLIENT_SECRET: string;
+  MICROSOFT_TENANT_ID: string;
+  MICROSOFT_REDIRECT_URI: string;
+} {
+  return (
+    typeof env.MICROSOFT_CLIENT_ID === "string" &&
+    typeof env.MICROSOFT_CLIENT_SECRET === "string" &&
+    typeof env.MICROSOFT_TENANT_ID === "string" &&
+    typeof env.MICROSOFT_REDIRECT_URI === "string"
+  );
+}
 
 let cached: Env | null = null;
 

@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from "express";
 import type { Server } from "node:http";
-import type { Env } from "@handler/shared";
+import { hasMicrosoftConfig, type Env } from "@handler/shared";
 import { loadStoredSubscription } from "./graph-subscription.js";
 import {
   STANDARD_JOB_OPTS,
@@ -124,6 +124,11 @@ async function handleGraphWebhook(
   req: Request,
   res: Response,
 ): Promise<void> {
+  if (!hasMicrosoftConfig(env)) {
+    res.status(503).json({ error: "Microsoft Graph integration not configured" });
+    return;
+  }
+
   // Step 1 — validation handshake. Graph always sends this as the very first
   // request when a subscription is created. Must reply text/plain 200 with
   // the raw token, within 10 seconds.

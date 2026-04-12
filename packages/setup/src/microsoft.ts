@@ -14,28 +14,30 @@ const SCOPES = [
 ];
 
 export async function runMicrosoftOAuth(env: Env): Promise<void> {
+  // These vars must be set before running setup. The non-null assertions are
+  // safe here — setup is invoked deliberately when configuring Outlook access.
   const msal = new ConfidentialClientApplication({
     auth: {
-      clientId: env.MICROSOFT_CLIENT_ID,
-      clientSecret: env.MICROSOFT_CLIENT_SECRET,
-      authority: `https://login.microsoftonline.com/${env.MICROSOFT_TENANT_ID}`,
+      clientId: env.MICROSOFT_CLIENT_ID!,
+      clientSecret: env.MICROSOFT_CLIENT_SECRET!,
+      authority: `https://login.microsoftonline.com/${env.MICROSOFT_TENANT_ID!}`,
     },
   });
 
   const authUrl = await msal.getAuthCodeUrl({
     scopes: SCOPES,
-    redirectUri: env.MICROSOFT_REDIRECT_URI,
+    redirectUri: env.MICROSOFT_REDIRECT_URI!,
     prompt: "select_account",
   });
 
   console.log(`        open this URL in a browser to authorize Microsoft Graph:\n        ${authUrl}`);
 
-  const code = await captureOAuthCode(env.MICROSOFT_REDIRECT_URI);
+  const code = await captureOAuthCode(env.MICROSOFT_REDIRECT_URI!);
 
   const result = await msal.acquireTokenByCode({
     code,
     scopes: SCOPES,
-    redirectUri: env.MICROSOFT_REDIRECT_URI,
+    redirectUri: env.MICROSOFT_REDIRECT_URI!,
   });
 
   if (!result) {
