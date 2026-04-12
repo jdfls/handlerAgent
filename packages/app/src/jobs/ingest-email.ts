@@ -5,6 +5,7 @@ import { callSonnetJson } from "../anthropic.js";
 import { graphFetch } from "../graph-client.js";
 import { extractHtml } from "../html.js";
 import { logJob } from "../jobs-log.js";
+import { sendTelegramAlert } from "../telegram.js";
 import {
   QUEUE_INGEST_EMAIL,
   getRedis,
@@ -20,11 +21,9 @@ import {
 // 1. Fetch the message from Graph using the `resource` path.
 // 2. Pass {sender, subject, body} to Sonnet for classification.
 // 3. Route:
-//      - low confidence         → discard (logged; Telegram alert wired in a
-//                                  later part)
+//      - low confidence         → discard (logged + Telegram alert)
 //      - not deadline-relevant  → ignore (logged)
-//      - deadline-relevant      → logged for downstream pickup; scheduling +
-//                                 calendar writes are not implemented yet
+//      - deadline-relevant      → logged for downstream pickup
 //
 // Handler only cares about deadline-relevant content not already in Canvas:
 // registrar exam schedules / room assignments, professor emails with date
@@ -108,9 +107,12 @@ export async function runIngestEmail(
     body: bodyText,
   });
 
-  // Low confidence → discard. Telegram alert is wired up in a later part;
-  // for now, log it so jobs_log captures the drop.
+  // Low confidence → discard + Telegram alert.
   if (classification.confidence === "low") {
+    await sendTelegramAlert(
+      env,
+      `Handler couldn't classify an email from ${senderAddress}. Check your inbox manually.`,
+    );
     console.log(
       `[ingest-email] low-confidence email from ${senderAddress} — discarded`,
     );
@@ -129,9 +131,7 @@ export async function runIngestEmail(
     return;
   }
 
-  // Deadline-relevant. Scheduling/calendar/Telegram wiring lives in later
-  // parts of the build; for now we just surface the classification so the
-  // downstream job can pick it up once those parts exist.
+  // Deadline-relevant — surface the classification for downstream processing.
   console.log(
     `[ingest-email] relevant email: category=${classification.category} from=${senderAddress} summary="${classification.summary.slice(0, 160)}"`,
   );

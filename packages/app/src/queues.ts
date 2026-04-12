@@ -122,7 +122,7 @@ export function getQueueEvents(env: Env, name: string): QueueEvents {
 }
 
 // Standard job options used across the project: 3 retries with exponential
-// backoff, failed jobs preserved for the dead-letter Telegram flow later.
+// backoff, failed jobs preserved for the dead-letter Telegram alert flow.
 export const STANDARD_JOB_OPTS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 30_000 },
