@@ -1,0 +1,15 @@
+{
+  "name": "@handler/setup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^2.13.0",
+    "@handler/shared": "*",
+    "googleapis": "^140.0.1"
+  }
+}

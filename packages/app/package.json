@@ -1,0 +1,14 @@
+{
+  "name": "@handler/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@handler/shared": "*",
+    "express": "^4.19.2"
+  }
+}
