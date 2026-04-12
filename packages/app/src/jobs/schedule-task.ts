@@ -9,6 +9,7 @@ import {
   type CalendarEvent,
 } from "../google-calendar.js";
 import { logJob } from "../jobs-log.js";
+import { sendTelegramAlert } from "../telegram.js";
 import {
   computeFreeSlots,
   zonedDate,
@@ -49,9 +50,7 @@ import {
 //         Google Calendar event per chunk, patch chunk rows with the Google
 //         event ids, and stamp the assignment row as 'scheduled'.
 //
-// Mystery blocks, Telegram alerts and the task-log web UI are explicitly
-// out of scope for this part. Exam-classified assignments hand off to the
-// schedule-exam queue, which Part 5 will add a worker for.
+// Exam-classified assignments hand off to the schedule-exam queue.
 // ---------------------------------------------------------------------------
 
 const PLANNING_TIMEZONE = "America/Toronto";
@@ -189,6 +188,11 @@ export async function runScheduleTask(
 
   if (!materialAvailable) {
     await markNoPlan(supabase, assignment.id, "needs-material", true);
+    const taskLogBase = env.TASK_LOG_BASE_URL.replace(/\/+$/, "");
+    await sendTelegramAlert(
+      env,
+      `Handler couldn't build a study plan for ${course.course_code} — ${assignment.name ?? "(unnamed)"}. Upload relevant materials or have your friend enter them manually. ${taskLogBase}/?manual-material=${assignment.id}`,
+    );
     console.log(
       `[schedule-task] ${assignment.id} — cannot plan: no extracted study material`,
     );
@@ -272,6 +276,11 @@ export async function runScheduleTask(
 
   if (plan.insufficient_material || !plan.chunks || plan.chunks.length === 0) {
     await markNoPlan(supabase, assignment.id, "needs-material", true);
+    const taskLogBase = env.TASK_LOG_BASE_URL.replace(/\/+$/, "");
+    await sendTelegramAlert(
+      env,
+      `Handler couldn't build a study plan for ${course.course_code} — ${assignment.name ?? "(unnamed)"}. Upload relevant materials or have your friend enter them manually. ${taskLogBase}/?manual-material=${assignment.id}`,
+    );
     console.log(
       `[schedule-task] ${assignment.id} — Sonnet returned no usable chunks (${plan.reasoning ?? "unspecified"})`,
     );
@@ -287,6 +296,11 @@ export async function runScheduleTask(
   );
   if (validated.length === 0) {
     await markNoPlan(supabase, assignment.id, "needs-material", true);
+    const taskLogBase = env.TASK_LOG_BASE_URL.replace(/\/+$/, "");
+    await sendTelegramAlert(
+      env,
+      `Handler couldn't build a study plan for ${course.course_code} — ${assignment.name ?? "(unnamed)"}. Upload relevant materials or have your friend enter them manually. ${taskLogBase}/?manual-material=${assignment.id}`,
+    );
     console.log(
       `[schedule-task] ${assignment.id} — no chunks passed validation`,
     );
@@ -323,6 +337,7 @@ export async function runScheduleTask(
   if (updErr) {
     throw new Error(`update assignment ${assignment.id}: ${updErr.message}`);
   }
+  await sendTelegramAlert(env, "New assignment detected and handled. Check your calendar.");
   console.log(
     `[schedule-task] ${assignment.id} scheduled with ${written.calendarEventIds.length} chunks`,
   );

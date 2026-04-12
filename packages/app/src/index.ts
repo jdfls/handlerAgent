@@ -1,4 +1,5 @@
-import { loadEnv } from "@handler/shared";
+import type { Worker } from "bullmq";
+import { loadEnv, type Env } from "@handler/shared";
 import { startServer } from "./server.js";
 import { startPollCanvasWorker } from "./jobs/poll-canvas.js";
 import { startIngestCourseWorker } from "./jobs/ingest-course.js";
@@ -10,24 +11,67 @@ import { startCheckMissedChunksWorker } from "./jobs/check-missed-chunks.js";
 import { startAutoRescheduleWorker } from "./jobs/auto-reschedule.js";
 import {
   closeQueues,
+  QUEUE_POLL_CANVAS,
+  QUEUE_INGEST_COURSE,
+  QUEUE_INGEST_EMAIL,
+  QUEUE_RENEW_GRAPH_SUBSCRIPTION,
+  QUEUE_SCHEDULE_TASK,
+  QUEUE_SCHEDULE_EXAM,
+  QUEUE_CHECK_MISSED_CHUNKS,
+  QUEUE_AUTO_RESCHEDULE,
   registerPollCanvasCron,
   registerRenewGraphSubscriptionCron,
   registerCheckMissedChunksCron,
 } from "./queues.js";
+import { sendTelegramAlert } from "./telegram.js";
+
+// ---------------------------------------------------------------------------
+// Dead-letter Telegram alert — fires when a job exhausts all retries.
+// ---------------------------------------------------------------------------
+
+function extractDlqContext(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  const d = data as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof d.assignmentId === "string") parts.push(`assignment=${d.assignmentId}`);
+  if (typeof d.courseId === "string") parts.push(`course=${d.courseId}`);
+  if (typeof d.chunkId === "string") parts.push(`chunk=${d.chunkId}`);
+  if (typeof d.resource === "string") parts.push(`resource=${d.resource}`);
+  return parts.length > 0 ? ` Context: ${parts.join(", ")}.` : "";
+}
+
+function withDeadLetterAlert<T extends Worker>(
+  worker: T,
+  env: Env,
+  queueName: string,
+): T {
+  worker.on("failed", (job, err) => {
+    if (!job) return;
+    const maxAttempts = job.opts?.attempts ?? 1;
+    if (job.attemptsMade < maxAttempts) return;
+    const context = extractDlqContext(job.data);
+    void sendTelegramAlert(
+      env,
+      `Job "${queueName}" failed after ${job.attemptsMade} retries.${context}${err?.message ? ` Error: ${err.message}` : ""}`,
+    );
+  });
+  return worker;
+}
 
 async function main(): Promise<void> {
   const env = loadEnv();
 
   // Boot workers first so they can pick up any jobs queued before HTTP opens.
+  // Each worker gets a dead-letter Telegram alert for exhausted retries.
   const workers = [
-    startPollCanvasWorker(env),
-    startIngestCourseWorker(env),
-    startIngestEmailWorker(env),
-    startRenewGraphSubscriptionWorker(env),
-    startScheduleTaskWorker(env),
-    startScheduleExamWorker(env),
-    startCheckMissedChunksWorker(env),
-    startAutoRescheduleWorker(env),
+    withDeadLetterAlert(startPollCanvasWorker(env), env, QUEUE_POLL_CANVAS),
+    withDeadLetterAlert(startIngestCourseWorker(env), env, QUEUE_INGEST_COURSE),
+    withDeadLetterAlert(startIngestEmailWorker(env), env, QUEUE_INGEST_EMAIL),
+    withDeadLetterAlert(startRenewGraphSubscriptionWorker(env), env, QUEUE_RENEW_GRAPH_SUBSCRIPTION),
+    withDeadLetterAlert(startScheduleTaskWorker(env), env, QUEUE_SCHEDULE_TASK),
+    withDeadLetterAlert(startScheduleExamWorker(env), env, QUEUE_SCHEDULE_EXAM),
+    withDeadLetterAlert(startCheckMissedChunksWorker(env), env, QUEUE_CHECK_MISSED_CHUNKS),
+    withDeadLetterAlert(startAutoRescheduleWorker(env), env, QUEUE_AUTO_RESCHEDULE),
   ];
 
   // Register repeatable crons. Both calls are idempotent — BullMQ dedupes by

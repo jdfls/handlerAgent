@@ -6,6 +6,7 @@ import {
   deleteCalendarEvent,
 } from "../google-calendar.js";
 import { logJob } from "../jobs-log.js";
+import { sendTelegramAlert } from "../telegram.js";
 import {
   QUEUE_SCHEDULE_EXAM,
   STANDARD_JOB_OPTS,
@@ -250,6 +251,7 @@ export async function runScheduleExam(
     );
   }
 
+  await sendTelegramAlert(env, "New assignment detected and handled. Check your calendar.");
   console.log(
     `[schedule-exam] ${assignment.id} scheduled with ${createdEventIds.length} mystery blocks, 1 reveal token minted`,
   );

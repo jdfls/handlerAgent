@@ -13,6 +13,7 @@ import { pickBufferDays } from "../buffer-weights.js";
 import { extractHtml } from "../html.js";
 import { extractPdfText } from "../pdf.js";
 import { logJob } from "../jobs-log.js";
+import { sendTelegramAlert } from "../telegram.js";
 import {
   QUEUE_INGEST_COURSE,
   getRedis,
@@ -132,6 +133,19 @@ export async function runIngestCourse(
     .slice(0, MAX_TEXT_TO_SONNET);
 
   const extracted = await extractCourseContext(env, extractionInput);
+
+  // Check whether Sonnet found a final exam date. If not, alert via Telegram
+  // so the user's friend can enter it manually.
+  const hasFinalExam = (extracted.key_dates ?? []).some((d) =>
+    /final/i.test(d.label) && /exam|examination|assessment/i.test(d.label),
+  );
+  if (!hasFinalExam) {
+    const taskLogBase = env.TASK_LOG_BASE_URL.replace(/\/+$/, "");
+    await sendTelegramAlert(
+      env,
+      `Handler couldn't find a final exam date for ${course.course_code || course.name}. Have your friend enter it manually. ${taskLogBase}/?manual-exam=${data.courseId}`,
+    );
+  }
 
   // Step 5 — persist on the course row.
   const combinedText = [
