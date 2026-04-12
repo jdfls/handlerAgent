@@ -277,7 +277,7 @@ buffer_config
 - `schedule-task` — generates chunks, writes Google Calendar events
 - `check-missed-chunks` — cron every 30 min, detects missed chunks
 - `auto-reschedule` — finds new slot or expires chunk
-- `renew-graph-subscription` — cron every 3 days
+- `renew-graph-subscription` — cron every 2 days (Graph caps mailbox subscriptions at ~70.5h, so 3-day cadence would miss the window)
 
 ## Error handling
 - All failures logged to `jobs_log`
