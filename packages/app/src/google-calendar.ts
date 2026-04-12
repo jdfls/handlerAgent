@@ -232,6 +232,19 @@ export async function createCalendarEvent(
   });
 }
 
+/** Patch (partial update) an event on the primary calendar. Returns the updated event. */
+export async function updateCalendarEvent(
+  env: Env,
+  eventId: string,
+  patch: Partial<NewCalendarEvent>,
+): Promise<CalendarEvent> {
+  return calendarFetch<CalendarEvent>(
+    env,
+    `/calendars/primary/events/${encodeURIComponent(eventId)}`,
+    { method: "PATCH", body: patch },
+  );
+}
+
 /** Delete an event from the primary calendar. 404 → ignored. */
 export async function deleteCalendarEvent(env: Env, eventId: string): Promise<void> {
   try {

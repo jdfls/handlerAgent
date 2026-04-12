@@ -7,6 +7,8 @@ import {
   getIngestEmailQueue,
   type IngestEmailJobData,
 } from "./queues.js";
+import { revealMysteryBlock, getTokenBalance } from "./reveal.js";
+import { createSupabase } from "@handler/shared";
 
 // ---------------------------------------------------------------------------
 // HTTP server — Microsoft Graph webhook + (placeholder) task log page.
@@ -47,6 +49,20 @@ export async function startServer(env: Env): Promise<Server> {
     void handleGraphWebhook(env, req, res);
   });
 
+  // -------------------------------------------------------------------------
+  // Reveal API — consumed by the task log page (Part 5).
+  // -------------------------------------------------------------------------
+
+  /** POST /api/reveal — spend a token to reveal a mystery block. */
+  app.post("/api/reveal", (req, res) => {
+    void handleReveal(env, req, res);
+  });
+
+  /** GET /api/tokens/balance — current unspent/unexpired token count. */
+  app.get("/api/tokens/balance", (_req, res) => {
+    void handleTokenBalance(res);
+  });
+
   // Task log page — UI wired up in a later part.
   app.get("/", (_req, res) => {
     res.type("text/plain").send("Handler is running.");
@@ -56,6 +72,50 @@ export async function startServer(env: Env): Promise<Server> {
     const server = app.listen(env.PORT, () => resolve(server));
   });
 }
+
+// ---------------------------------------------------------------------------
+// Reveal handlers
+// ---------------------------------------------------------------------------
+
+async function handleReveal(
+  env: Env,
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const { mysteryBlockId } = (req.body ?? {}) as { mysteryBlockId?: string };
+  if (!mysteryBlockId || typeof mysteryBlockId !== "string") {
+    res.status(400).json({ ok: false, error: "mysteryBlockId is required", code: "BAD_REQUEST" });
+    return;
+  }
+  // Basic UUID format check.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mysteryBlockId)) {
+    res.status(400).json({ ok: false, error: "Invalid mysteryBlockId format", code: "BAD_REQUEST" });
+    return;
+  }
+  try {
+    const result = await revealMysteryBlock(env, mysteryBlockId);
+    const status = result.ok ? 200 : result.code === "INTERNAL" ? 500 : 400;
+    res.status(status).json(result);
+  } catch (err) {
+    console.error("[reveal] unhandled error:", err);
+    res.status(500).json({ ok: false, error: "Internal server error", code: "INTERNAL" });
+  }
+}
+
+async function handleTokenBalance(res: Response): Promise<void> {
+  try {
+    const supabase = createSupabase();
+    const balance = await getTokenBalance(supabase);
+    res.json({ ok: true, balance });
+  } catch (err) {
+    console.error("[token-balance] unhandled error:", err);
+    res.status(500).json({ ok: false, error: "Internal server error" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Graph webhook handler
+// ---------------------------------------------------------------------------
 
 async function handleGraphWebhook(
   env: Env,
