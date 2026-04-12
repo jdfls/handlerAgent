@@ -194,6 +194,7 @@ async function diffAssignmentsForCourse(
         .update({
           real_deadline: encrypt(a.due_at),
           buffer_days: bufferDays,
+          name: a.name ?? null,
           description: a.description ?? null,
         })
         .eq("id", existing.id);
@@ -223,6 +224,7 @@ async function insertAssignmentRow(
     .insert({
       course_id: courseId,
       canvas_assignment_id: a.id,
+      name: a.name ?? null,
       description: a.description ?? null,
       real_deadline: encrypt(a.due_at),
       buffer_days: bufferDays,

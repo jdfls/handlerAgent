@@ -270,6 +270,7 @@ async function upsertAssignmentWithMaterials(
       .insert({
         course_id: data.courseId,
         canvas_assignment_id: assignment.id,
+        name: assignment.name ?? null,
         description: assignment.description ?? null,
         real_deadline: encrypt(assignment.due_at),
         buffer_days: bufferDays,
@@ -309,6 +310,7 @@ async function upsertAssignmentWithMaterials(
   const { error: upErr } = await supabase
     .from("assignments")
     .update({
+      name: assignment.name ?? null,
       description: assignment.description ?? null,
       study_materials_json: result.materials ?? null,
       needs_manual_material_input: result.needsManualInput,
