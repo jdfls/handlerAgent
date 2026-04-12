@@ -6,10 +6,13 @@ import { startIngestEmailWorker } from "./jobs/ingest-email.js";
 import { startRenewGraphSubscriptionWorker } from "./jobs/renew-graph-subscription.js";
 import { startScheduleTaskWorker } from "./jobs/schedule-task.js";
 import { startScheduleExamWorker } from "./jobs/schedule-exam.js";
+import { startCheckMissedChunksWorker } from "./jobs/check-missed-chunks.js";
+import { startAutoRescheduleWorker } from "./jobs/auto-reschedule.js";
 import {
   closeQueues,
   registerPollCanvasCron,
   registerRenewGraphSubscriptionCron,
+  registerCheckMissedChunksCron,
 } from "./queues.js";
 
 async function main(): Promise<void> {
@@ -23,12 +26,15 @@ async function main(): Promise<void> {
     startRenewGraphSubscriptionWorker(env),
     startScheduleTaskWorker(env),
     startScheduleExamWorker(env),
+    startCheckMissedChunksWorker(env),
+    startAutoRescheduleWorker(env),
   ];
 
   // Register repeatable crons. Both calls are idempotent — BullMQ dedupes by
   // jobId, so boot-time registration is safe.
   await registerPollCanvasCron(env);
   await registerRenewGraphSubscriptionCron(env);
+  await registerCheckMissedChunksCron(env);
 
   const server = await startServer(env);
 
