@@ -5,6 +5,7 @@ import { startIngestCourseWorker } from "./jobs/ingest-course.js";
 import { startIngestEmailWorker } from "./jobs/ingest-email.js";
 import { startRenewGraphSubscriptionWorker } from "./jobs/renew-graph-subscription.js";
 import { startScheduleTaskWorker } from "./jobs/schedule-task.js";
+import { startScheduleExamWorker } from "./jobs/schedule-exam.js";
 import {
   closeQueues,
   registerPollCanvasCron,
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
     startIngestEmailWorker(env),
     startRenewGraphSubscriptionWorker(env),
     startScheduleTaskWorker(env),
+    startScheduleExamWorker(env),
   ];
 
   // Register repeatable crons. Both calls are idempotent — BullMQ dedupes by
