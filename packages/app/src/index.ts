@@ -2,16 +2,29 @@ import { loadEnv } from "@handler/shared";
 import { startServer } from "./server.js";
 import { startPollCanvasWorker } from "./jobs/poll-canvas.js";
 import { startIngestCourseWorker } from "./jobs/ingest-course.js";
-import { closeQueues, registerPollCanvasCron } from "./queues.js";
+import { startIngestEmailWorker } from "./jobs/ingest-email.js";
+import { startRenewGraphSubscriptionWorker } from "./jobs/renew-graph-subscription.js";
+import {
+  closeQueues,
+  registerPollCanvasCron,
+  registerRenewGraphSubscriptionCron,
+} from "./queues.js";
 
 async function main(): Promise<void> {
   const env = loadEnv();
 
   // Boot workers first so they can pick up any jobs queued before HTTP opens.
-  const workers = [startPollCanvasWorker(env), startIngestCourseWorker(env)];
+  const workers = [
+    startPollCanvasWorker(env),
+    startIngestCourseWorker(env),
+    startIngestEmailWorker(env),
+    startRenewGraphSubscriptionWorker(env),
+  ];
 
-  // Register the 4-hour poll-canvas cron (idempotent).
+  // Register repeatable crons. Both calls are idempotent — BullMQ dedupes by
+  // jobId, so boot-time registration is safe.
   await registerPollCanvasCron(env);
+  await registerRenewGraphSubscriptionCron(env);
 
   const server = await startServer(env);
 

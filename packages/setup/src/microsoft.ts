@@ -3,6 +3,9 @@ import type { Env } from "@handler/shared";
 import { captureOAuthCode } from "./oauth-callback.js";
 import { storeEncryptedToken } from "./token-store.js";
 
+// Scopes requested at consent time. `offline_access` is what gets us the
+// refresh token that MSAL stores in its token cache — without it, silent
+// renewal at runtime is impossible.
 const SCOPES = [
   "offline_access",
   "User.Read",
@@ -39,9 +42,14 @@ export async function runMicrosoftOAuth(env: Env): Promise<void> {
     throw new Error("Microsoft token exchange returned no result");
   }
 
+  // Serialize the whole MSAL token cache so the app can rehydrate it at
+  // runtime and call acquireTokenSilent for refresh. We also record the
+  // account identity (homeAccountId) so we don't have to guess which cached
+  // account to use.
+  const serializedCache = msal.getTokenCache().serialize();
+
   await storeEncryptedToken("microsoft", {
-    accessToken: result.accessToken,
-    expiresOn: result.expiresOn?.toISOString() ?? null,
+    cache: serializedCache,
     account: result.account
       ? {
           homeAccountId: result.account.homeAccountId,
@@ -49,6 +57,6 @@ export async function runMicrosoftOAuth(env: Env): Promise<void> {
           tenantId: result.account.tenantId,
         }
       : null,
-    scopes: result.scopes,
+    scopes: SCOPES,
   });
 }

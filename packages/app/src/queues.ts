@@ -10,6 +10,8 @@ import type { Env } from "@handler/shared";
 export const QUEUE_POLL_CANVAS = "poll-canvas";
 export const QUEUE_INGEST_COURSE = "ingest-course";
 export const QUEUE_SCHEDULE_TASK = "schedule-task";
+export const QUEUE_INGEST_EMAIL = "ingest-email";
+export const QUEUE_RENEW_GRAPH_SUBSCRIPTION = "renew-graph-subscription";
 
 export interface IngestCourseJobData {
   courseId: string; // Supabase UUID
@@ -21,9 +23,24 @@ export interface ScheduleTaskJobData {
   reason: "new" | "deadline-updated";
 }
 
+export interface IngestEmailJobData {
+  /** Graph subscription id this notification came from. */
+  subscriptionId: string;
+  /** The `resource` field from the notification (relative Graph path). */
+  resource: string;
+  /** `created`, `updated`, etc. */
+  changeType: string;
+}
+
 // Poll runs every 4 hours. The repeatable job is upserted at boot; passing no
 // payload is fine — the handler reads everything from env + Supabase.
 export const POLL_CANVAS_CRON = "0 */4 * * *";
+
+// Graph mailbox subscriptions max out at ~70.5 hours. CLAUDE.md says "every
+// 3 days" as a rough target, but 3 days > the cap, so we run every 2 days to
+// keep the channel continuously alive. Boot-time bootstrap also enqueues a
+// one-off renewal so fresh deploys don't have to wait for the cron tick.
+export const RENEW_GRAPH_SUBSCRIPTION_CRON = "0 3 */2 * *";
 
 let connection: Redis | null = null;
 
@@ -64,6 +81,14 @@ export function getScheduleTaskQueue(env: Env): Queue<ScheduleTaskJobData> {
   return getQueue(env, QUEUE_SCHEDULE_TASK) as Queue<ScheduleTaskJobData>;
 }
 
+export function getIngestEmailQueue(env: Env): Queue<IngestEmailJobData> {
+  return getQueue(env, QUEUE_INGEST_EMAIL) as Queue<IngestEmailJobData>;
+}
+
+export function getRenewGraphSubscriptionQueue(env: Env): Queue {
+  return getQueue(env, QUEUE_RENEW_GRAPH_SUBSCRIPTION);
+}
+
 // Optional: expose queue events for logging. Not used yet.
 export function getQueueEvents(env: Env, name: string): QueueEvents {
   return new QueueEvents(name, { connection: getRedis(env) });
@@ -93,6 +118,26 @@ export async function registerPollCanvasCron(env: Env): Promise<void> {
       ...STANDARD_JOB_OPTS,
     },
   );
+}
+
+/**
+ * Ensure the renew-graph-subscription repeatable cron is registered, and
+ * enqueue one immediate tick so a fresh boot creates/renews the subscription
+ * without waiting for the next cron window.
+ */
+export async function registerRenewGraphSubscriptionCron(env: Env): Promise<void> {
+  const queue = getRenewGraphSubscriptionQueue(env);
+  await queue.add(
+    "tick",
+    {},
+    {
+      repeat: { pattern: RENEW_GRAPH_SUBSCRIPTION_CRON },
+      jobId: "renew-graph-subscription-cron",
+      ...STANDARD_JOB_OPTS,
+    },
+  );
+  // Bootstrap: run once immediately so the subscription exists asap.
+  await queue.add("bootstrap", {}, STANDARD_JOB_OPTS);
 }
 
 export async function closeQueues(): Promise<void> {
