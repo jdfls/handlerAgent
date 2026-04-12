@@ -10,6 +10,7 @@ import type { Env } from "@handler/shared";
 export const QUEUE_POLL_CANVAS = "poll-canvas";
 export const QUEUE_INGEST_COURSE = "ingest-course";
 export const QUEUE_SCHEDULE_TASK = "schedule-task";
+export const QUEUE_SCHEDULE_EXAM = "schedule-exam";
 export const QUEUE_INGEST_EMAIL = "ingest-email";
 export const QUEUE_RENEW_GRAPH_SUBSCRIPTION = "renew-graph-subscription";
 
@@ -19,6 +20,11 @@ export interface IngestCourseJobData {
 }
 
 export interface ScheduleTaskJobData {
+  assignmentId: string; // Supabase UUID
+  reason: "new" | "deadline-updated";
+}
+
+export interface ScheduleExamJobData {
   assignmentId: string; // Supabase UUID
   reason: "new" | "deadline-updated";
 }
@@ -79,6 +85,10 @@ export function getIngestCourseQueue(env: Env): Queue<IngestCourseJobData> {
 
 export function getScheduleTaskQueue(env: Env): Queue<ScheduleTaskJobData> {
   return getQueue(env, QUEUE_SCHEDULE_TASK) as Queue<ScheduleTaskJobData>;
+}
+
+export function getScheduleExamQueue(env: Env): Queue<ScheduleExamJobData> {
+  return getQueue(env, QUEUE_SCHEDULE_EXAM) as Queue<ScheduleExamJobData>;
 }
 
 export function getIngestEmailQueue(env: Env): Queue<IngestEmailJobData> {
