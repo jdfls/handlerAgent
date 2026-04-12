@@ -148,6 +148,8 @@ export async function runScheduleExam(
         assignment_id: assignment.id,
         is_real: isReal,
         revealed: false,
+        scheduled_start: slot.start.toISOString(),
+        scheduled_end: slot.end.toISOString(),
       })
       .select("id")
       .single();

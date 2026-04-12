@@ -9,6 +9,8 @@ import {
 } from "./queues.js";
 import { revealMysteryBlock, getTokenBalance } from "./reveal.js";
 import { createSupabase } from "@handler/shared";
+import { createTaskLogRouter } from "./task-log/routes.js";
+import { requireAuth } from "./task-log/auth.js";
 
 // ---------------------------------------------------------------------------
 // HTTP server — Microsoft Graph webhook + (placeholder) task log page.
@@ -50,23 +52,23 @@ export async function startServer(env: Env): Promise<Server> {
   });
 
   // -------------------------------------------------------------------------
-  // Reveal API — consumed by the task log page (Part 5).
+  // Reveal API — consumed by the task log page (Part 5). Auth-protected.
   // -------------------------------------------------------------------------
 
   /** POST /api/reveal — spend a token to reveal a mystery block. */
-  app.post("/api/reveal", (req, res) => {
+  app.post("/api/reveal", requireAuth, (req, res) => {
     void handleReveal(env, req, res);
   });
 
   /** GET /api/tokens/balance — current unspent/unexpired token count. */
-  app.get("/api/tokens/balance", (_req, res) => {
+  app.get("/api/tokens/balance", requireAuth, (_req, res) => {
     void handleTokenBalance(res);
   });
 
-  // Task log page — UI wired up in a later part.
-  app.get("/", (_req, res) => {
-    res.type("text/plain").send("Handler is running.");
-  });
+  // -------------------------------------------------------------------------
+  // Task log page + friend auth + manual entry (Part 7).
+  // -------------------------------------------------------------------------
+  app.use(createTaskLogRouter(env));
 
   return await new Promise<Server>((resolve) => {
     const server = app.listen(env.PORT, () => resolve(server));
