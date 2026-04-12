@@ -11,6 +11,7 @@ import { revealMysteryBlock, getTokenBalance } from "./reveal.js";
 import { createSupabase } from "@handler/shared";
 import { createTaskLogRouter } from "./task-log/routes.js";
 import { requireAuth } from "./task-log/auth.js";
+import { createAdminOAuthRouter } from "./admin-oauth.js";
 
 // ---------------------------------------------------------------------------
 // HTTP server — Microsoft Graph webhook + (placeholder) task log page.
@@ -64,6 +65,11 @@ export async function startServer(env: Env): Promise<Server> {
   app.get("/api/tokens/balance", requireAuth, (_req, res) => {
     void handleTokenBalance(res);
   });
+
+  // -------------------------------------------------------------------------
+  // Admin — Google OAuth flow, browser-initiated (no local setup required).
+  // -------------------------------------------------------------------------
+  app.use(createAdminOAuthRouter(env));
 
   // -------------------------------------------------------------------------
   // Task log page + friend auth + manual entry (Part 7).
