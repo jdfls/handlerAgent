@@ -158,7 +158,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 // Main dashboard
 // ---------------------------------------------------------------------------
 
-export function renderDashboard(data: TaskLogData): string {
+export function renderDashboard(data: TaskLogData, authenticated: boolean): string {
   return layout(
     "Handler — Task Log",
     `<div class="header">
@@ -168,7 +168,7 @@ export function renderDashboard(data: TaskLogData): string {
   </h1>
   <div style="display:flex;gap:0.5rem;align-items:center">
     <span class="token-balance" title="Reveal tokens available">${data.tokenBalance} token${data.tokenBalance !== 1 ? "s" : ""}</span>
-    <button class="btn-secondary" onclick="logout()">Logout</button>
+    ${authenticated ? '<button class="btn-secondary" onclick="logout()">Logout</button>' : ""}
   </div>
 </div>
 
@@ -197,7 +197,7 @@ export function renderDashboard(data: TaskLogData): string {
   ${renderHabits(data.habits)}
 </div>
 <div id="tab-manual" class="tab-content">
-  ${renderManualEntry(data.courses, data.assignmentsNeedingMaterial)}
+  ${renderManualEntry(data.courses, data.assignmentsNeedingMaterial, authenticated)}
 </div>
 
 <script>
@@ -337,7 +337,22 @@ function renderManualEntry(
     name: string;
     courseCode: string;
   }>,
+  authenticated: boolean,
 ): string {
+  if (!authenticated) {
+    return `<div class="card">
+  <h3>Login Required</h3>
+  <p style="color:#8b949e;font-size:0.85rem;margin-bottom:0.75rem">Enter your password to submit exam and study material entries.</p>
+  <form id="manual-login-form">
+    <div class="form-group">
+      <label for="manual-password">Password</label>
+      <input type="password" id="manual-password" required>
+    </div>
+    <button type="submit">Log In</button>
+    <span id="manual-login-status"></span>
+  </form>
+</div>`;
+  }
   const courseOptions = courses
     .map(
       (c) =>
@@ -486,6 +501,35 @@ function escHtml(s) {
   const d = document.createElement("div");
   d.textContent = s || "";
   return d.innerHTML;
+}
+
+// Manual entry login form (shown when not authenticated)
+const manualLoginForm = document.getElementById("manual-login-form");
+if (manualLoginForm) {
+  manualLoginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const status = document.getElementById("manual-login-status");
+    status.textContent = " Logging in...";
+    status.className = "";
+    const pw = document.getElementById("manual-password").value;
+    try {
+      const res = await fetch("/auth/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ password: pw })
+      });
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        status.textContent = " " + (d.error || "Incorrect password");
+        status.className = "error-msg";
+      }
+    } catch {
+      status.textContent = " Network error";
+      status.className = "error-msg";
+    }
+  });
 }
 
 // Material type toggle

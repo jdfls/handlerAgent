@@ -10,7 +10,6 @@ import {
 import { revealMysteryBlock, getTokenBalance } from "./reveal.js";
 import { createSupabase } from "@handler/shared";
 import { createTaskLogRouter } from "./task-log/routes.js";
-import { requireAuth } from "./task-log/auth.js";
 import { createAdminOAuthRouter } from "./admin-oauth.js";
 import { createAdminCoursesRouter } from "./admin-courses.js";
 
@@ -58,12 +57,12 @@ export async function startServer(env: Env): Promise<Server> {
   // -------------------------------------------------------------------------
 
   /** POST /api/reveal — spend a token to reveal a mystery block. */
-  app.post("/api/reveal", requireAuth, (req, res) => {
+  app.post("/api/reveal", (req, res) => {
     void handleReveal(env, req, res);
   });
 
   /** GET /api/tokens/balance — current unspent/unexpired token count. */
-  app.get("/api/tokens/balance", requireAuth, (_req, res) => {
+  app.get("/api/tokens/balance", (_req, res) => {
     void handleTokenBalance(res);
   });
 

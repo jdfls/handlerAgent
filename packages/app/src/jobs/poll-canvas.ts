@@ -171,44 +171,62 @@ async function diffAssignmentsForCourse(
     existingByCanvasId.set(row.canvas_assignment_id, row);
   }
 
+  const now = new Date();
+
   for (const a of assignments) {
     if (!a.due_at) continue; // no deadline → nothing to schedule yet
+
+    // Already in DB — skip entirely regardless of status. This prevents
+    // re-enqueuing schedule-task for assignments that were previously
+    // processed (including ones recorded as skipped_past_due).
     const existing = existingByCanvasId.get(a.id);
-    if (!existing) {
-      const assignmentId = await insertAssignmentRow(supabase, courseRow.id, a);
-      if (!assignmentId) continue;
-      await getScheduleTaskQueue(env).add(
-        "schedule",
-        { assignmentId, reason: "new" },
-        STANDARD_JOB_OPTS,
-      );
-      console.log(`[poll-canvas] new assignment: ${a.name} (canvas id ${a.id})`);
+    if (existing) {
+      // Updated deadline?
+      const existingDeadline = safeDecrypt(existing.real_deadline);
+      if (existingDeadline !== a.due_at) {
+        const bufferDays = await pickBufferDays(supabase);
+        const { error: updErr } = await supabase
+          .from("assignments")
+          .update({
+            real_deadline: encrypt(a.due_at),
+            buffer_days: bufferDays,
+            name: a.name ?? null,
+            description: a.description ?? null,
+          })
+          .eq("id", existing.id);
+        if (updErr) {
+          console.error(`[poll-canvas] update assignment ${existing.id} failed:`, updErr.message);
+          continue;
+        }
+        await getScheduleTaskQueue(env).add(
+          "schedule",
+          { assignmentId: existing.id, reason: "deadline-updated" },
+          STANDARD_JOB_OPTS,
+        );
+        console.log(`[poll-canvas] updated deadline: ${a.name} (${existing.id})`);
+      }
       continue;
     }
-    // Updated deadline?
-    const existingDeadline = safeDecrypt(existing.real_deadline);
-    if (existingDeadline !== a.due_at) {
-      const bufferDays = await pickBufferDays(supabase);
-      const { error: updErr } = await supabase
-        .from("assignments")
-        .update({
-          real_deadline: encrypt(a.due_at),
-          buffer_days: bufferDays,
-          name: a.name ?? null,
-          description: a.description ?? null,
-        })
-        .eq("id", existing.id);
-      if (updErr) {
-        console.error(`[poll-canvas] update assignment ${existing.id} failed:`, updErr.message);
-        continue;
+
+    // New assignment — not yet in DB.
+    if (new Date(a.due_at) <= now) {
+      // Past-due: record it so it's never re-detected, but don't plan or call
+      // Sonnet — there's nothing to schedule against a deadline already passed.
+      const assignmentId = await insertAssignmentRow(supabase, courseRow.id, a, "skipped_past_due");
+      if (assignmentId) {
+        console.log(`[poll-canvas] skipped past-due assignment: ${a.name} (canvas id ${a.id})`);
       }
-      await getScheduleTaskQueue(env).add(
-        "schedule",
-        { assignmentId: existing.id, reason: "deadline-updated" },
-        STANDARD_JOB_OPTS,
-      );
-      console.log(`[poll-canvas] updated deadline: ${a.name} (${existing.id})`);
+      continue;
     }
+
+    const assignmentId = await insertAssignmentRow(supabase, courseRow.id, a);
+    if (!assignmentId) continue;
+    await getScheduleTaskQueue(env).add(
+      "schedule",
+      { assignmentId, reason: "new" },
+      STANDARD_JOB_OPTS,
+    );
+    console.log(`[poll-canvas] new assignment: ${a.name} (canvas id ${a.id})`);
   }
 }
 
@@ -216,6 +234,7 @@ async function insertAssignmentRow(
   supabase: SupabaseClient,
   courseId: string,
   a: CanvasAssignment,
+  status: string = "pending",
 ): Promise<string | null> {
   if (!a.due_at) return null;
   const bufferDays = await pickBufferDays(supabase);
@@ -228,7 +247,7 @@ async function insertAssignmentRow(
       description: a.description ?? null,
       real_deadline: encrypt(a.due_at),
       buffer_days: bufferDays,
-      status: "pending",
+      status,
     })
     .select("id")
     .single();
