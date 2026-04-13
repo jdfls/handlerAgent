@@ -7,7 +7,6 @@ import { logJob } from "../jobs-log.js";
 import {
   QUEUE_POLL_CANVAS,
   getRedis,
-  getIngestCourseQueue,
   getScheduleTaskQueue,
   STANDARD_JOB_OPTS,
 } from "../queues.js";
@@ -16,20 +15,17 @@ import {
 // poll-canvas — runs every 4 hours.
 //
 // 1. Fetch all enrolled (active) courses from Canvas.
-// 2. For every Canvas course not yet in `courses`, insert a minimal row and
-//    enqueue ingest-course. That job will fill in syllabus / grading weights
-//    and process every assignment.
-// 3. For every existing course, list its assignments and diff against
-//    `assignments`:
+// 2. For every Canvas course not yet in `courses`, insert a minimal row with
+//    tracking_enabled = false (the default). No ingest-course job is fired.
+//    The user must visit /admin/courses and explicitly enable a course before
+//    Handler processes it. This prevents runaway API costs from courses the
+//    user doesn't want tracked.
+// 3. For every existing course where tracking_enabled = true, diff assignments:
 //      - new      → insert row with encrypted deadline + weighted buffer,
 //                   enqueue schedule-task { reason: 'new' }
 //      - updated  → update deadline + buffer, enqueue schedule-task
 //                   { reason: 'deadline-updated' }
 // 4. Log the run.
-//
-// Deliberately does NOT ingest new courses inline — that's ingest-course's
-// responsibility. Deliberately does NOT run study-material extraction — that
-// happens in ingest-course for every assignment.
 // ---------------------------------------------------------------------------
 
 const CURRENT_SEMESTER = currentSemester(new Date());
@@ -38,6 +34,7 @@ type CourseRow = {
   id: string;
   canvas_course_id: number;
   status: string;
+  tracking_enabled: boolean;
 };
 
 type AssignmentRow = {
@@ -76,35 +73,38 @@ export async function runPollCanvas(env: Env, supabase: SupabaseClient): Promise
   // Load existing course rows keyed by canvas id.
   const { data: existingCoursesData, error: coursesErr } = await supabase
     .from("courses")
-    .select("id, canvas_course_id, status");
+    .select("id, canvas_course_id, status, tracking_enabled");
   if (coursesErr) throw new Error(`load courses failed: ${coursesErr.message}`);
   const existingCourses = new Map<number, CourseRow>();
   for (const c of (existingCoursesData ?? []) as CourseRow[]) {
     existingCourses.set(c.canvas_course_id, c);
   }
 
-  // Pass 1: create new course rows, enqueue ingest-course.
+  // Pass 1: create new course rows (tracking_enabled defaults to false).
+  // Never enqueue ingest-course automatically — the user must explicitly
+  // enable tracking via /admin/courses before any processing happens.
   for (const course of enrolled) {
     if (existingCourses.has(course.id)) continue;
     const insertedId = await insertMinimalCourseRow(supabase, course);
     if (!insertedId) continue;
-    await getIngestCourseQueue(env).add(
-      "ingest",
-      { courseId: insertedId, canvasCourseId: course.id },
-      STANDARD_JOB_OPTS,
+    console.log(
+      `[poll-canvas] new course detected (tracking disabled): ${course.course_code} (${course.id})`,
     );
-    console.log(`[poll-canvas] new course detected: ${course.course_code} (${course.id})`);
     existingCourses.set(course.id, {
       id: insertedId,
       canvas_course_id: course.id,
       status: "active",
+      tracking_enabled: false,
     });
   }
 
-  // Pass 2: for every known, still-active course, diff assignments.
+  // Pass 2: for every known, still-active, tracking-enabled course, diff
+  // assignments. Courses with tracking_enabled = false are stored but never
+  // processed — they produce no API calls, no schedule-task jobs, nothing.
   for (const course of enrolled) {
     const row = existingCourses.get(course.id);
     if (!row || row.status !== "active") continue;
+    if (!row.tracking_enabled) continue;
     try {
       await diffAssignmentsForCourse(env, supabase, canvas, row);
     } catch (err) {

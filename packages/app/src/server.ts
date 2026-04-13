@@ -12,6 +12,7 @@ import { createSupabase } from "@handler/shared";
 import { createTaskLogRouter } from "./task-log/routes.js";
 import { requireAuth } from "./task-log/auth.js";
 import { createAdminOAuthRouter } from "./admin-oauth.js";
+import { createAdminCoursesRouter } from "./admin-courses.js";
 
 // ---------------------------------------------------------------------------
 // HTTP server — Microsoft Graph webhook + (placeholder) task log page.
@@ -70,6 +71,11 @@ export async function startServer(env: Env): Promise<Server> {
   // Admin — Google OAuth flow, browser-initiated (no local setup required).
   // -------------------------------------------------------------------------
   app.use(createAdminOAuthRouter(env));
+
+  // -------------------------------------------------------------------------
+  // Admin — course tracking control (no auth, internal only).
+  // -------------------------------------------------------------------------
+  app.use(createAdminCoursesRouter());
 
   // -------------------------------------------------------------------------
   // Task log page + friend auth + manual entry (Part 7).
