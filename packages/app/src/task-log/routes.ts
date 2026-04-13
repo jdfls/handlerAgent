@@ -14,7 +14,7 @@ import {
   requireAuth,
 } from "./auth.js";
 import { loadTaskLogData } from "./data.js";
-import { renderSetPasswordPage, renderLoginPage, renderDashboard } from "./views.js";
+import { renderDashboard } from "./views.js";
 import { pickBufferDays } from "../buffer-weights.js";
 import {
   STANDARD_JOB_OPTS,
@@ -52,9 +52,9 @@ export function createTaskLogRouter(env: Env): Router {
   });
 
   // -----------------------------------------------------------------------
-  // API routes (session required).
+  // API routes.
   // -----------------------------------------------------------------------
-  router.get("/api/task-log", requireAuth, (req, res) => {
+  router.get("/api/task-log", (req, res) => {
     void handleTaskLogApi(res);
   });
 
@@ -75,18 +75,8 @@ export function createTaskLogRouter(env: Env): Router {
 
 async function handleIndex(req: Request, res: Response): Promise<void> {
   try {
-    if (isAuthenticated(req)) {
-      const data = await loadTaskLogData();
-      res.type("html").send(renderDashboard(data));
-      return;
-    }
-
-    const hash = await getPasswordHash();
-    if (!hash) {
-      res.type("html").send(renderSetPasswordPage());
-    } else {
-      res.type("html").send(renderLoginPage());
-    }
+    const data = await loadTaskLogData();
+    res.type("html").send(renderDashboard(data, isAuthenticated(req)));
   } catch (err) {
     console.error("[task-log] handleIndex error:", err);
     res.status(500).type("text/plain").send("Internal server error");
